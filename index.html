@@ -113,7 +113,7 @@
             </div>
 
             <div class="form-grid">
-              <div class="field">
+              <div class="field field-full">
                 <label class="field-label" for="input-quality">Qualidade</label>
                 <select id="input-quality" class="select">
                   <option value="Aceitavel">Aceitável</option>
@@ -122,11 +122,6 @@
                   <option value="Excelente">Excelente</option>
                   <option value="Perfeita">Perfeita</option>
                 </select>
-              </div>
-
-              <div class="field">
-                <label class="field-label" for="input-mutation">Mutações (separadas por vírgula)</label>
-                <input id="input-mutation" class="input" type="text" placeholder="Ex: Blindagem, Sobrecarga" />
               </div>
 
               <div class="field field-full">
@@ -181,9 +176,34 @@
             </div>
           </div>
 
-          <!-- 4. HABILIDADE E DESCRIÇÃO -->
+          <!-- 4. PALAVRAS-CHAVE, HABILIDADE E DESCRIÇÃO -->
           <div class="editor-section">
-            <h2 class="section-title">04 / Descrição e Habilidade</h2>
+            <h2 class="section-title">04 / Palavras-chave, Habilidade e Descrição</h2>
+
+            <div class="field" style="margin-bottom: 0.9rem">
+              <div class="field-label">
+                <span>Palavras-chave</span>
+                <span class="field-label-meta">
+                  <span id="keywords-count" class="tabular">0 selecionadas</span>
+                  <button id="btn-clear-keywords" type="button" class="suggest-chip hidden">Limpar</button>
+                </span>
+              </div>
+              <div class="segment-row" id="keyword-buttons">
+                <button type="button" class="keyword-btn" data-keyword="Rapidez" aria-pressed="false">Rapidez</button>
+                <button type="button" class="keyword-btn" data-keyword="Investida" aria-pressed="false">Investida</button>
+                <button type="button" class="keyword-btn" data-keyword="Drenar" aria-pressed="false">Drenar</button>
+                <button type="button" class="keyword-btn" data-keyword="Roubar Vida" aria-pressed="false">Roubar Vida</button>
+                <button type="button" class="keyword-btn" data-keyword="Regenerar" aria-pressed="false">Regenerar</button>
+                <button type="button" class="keyword-btn" data-keyword="Voar" aria-pressed="false">Voar</button>
+                <button type="button" class="keyword-btn" data-keyword="Furtivo" aria-pressed="false">Furtivo</button>
+                <button type="button" class="keyword-btn" data-keyword="Alcance" aria-pressed="false">Alcance</button>
+                <button type="button" class="keyword-btn" data-keyword="Atirar" aria-pressed="false">Atirar</button>
+                <button type="button" class="keyword-btn" data-keyword="Death Touch" aria-pressed="false">Death Touch</button>
+              </div>
+              <div class="field-hint">
+                Ative palavras-chave na carta ou mencione-as na descrição — elas aparecem destacadas no texto da carta.
+              </div>
+            </div>
 
             <div class="form-grid-3" style="margin-bottom: 0.85rem">
               <div class="field">
@@ -305,6 +325,7 @@
               </div>
 
               <div class="pc-body">
+                <div id="pc-keywords" class="pc-keywords hidden"></div>
                 <div id="pc-ability-box" class="pc-ability-box hidden">
                   <div id="pc-ability-head" class="pc-ability-head"></div>
                   <div id="pc-ability-desc" class="pc-desc"></div>

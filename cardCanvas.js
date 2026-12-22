@@ -1,9 +1,11 @@
 import {
   CATEGORY_LABELS,
+  normalizeKeywords,
   QUALITY_LABELS,
   RARITY_COLORS,
   RARITY_LABELS,
   slugify,
+  tokenizeKeywordText,
 } from './export.js';
 
 function roundRectPath(ctx, x, y, w, h, r) {
@@ -35,6 +37,162 @@ function wrapText(ctx, text, maxWidth) {
   }
   if (current) lines.push(current);
   return lines;
+}
+
+function drawKeywordTags(ctx, keywords, startX, startY, maxWidth, ink) {
+  const tagH = 34;
+  const padX = 12;
+  const gapX = 10;
+  const gapY = 10;
+  let x = startX;
+  let y = startY;
+
+  ctx.save();
+  ctx.font = '700 18px "Space Grotesk", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+
+  for (const kw of keywords) {
+    const label = kw.toUpperCase();
+    const tagW = Math.ceil(ctx.measureText(label).width) + padX * 2;
+    if (x > startX && x + tagW > startX + maxWidth) {
+      x = startX;
+      y += tagH + gapY;
+    }
+
+    roundRectPath(ctx, x + 3, y + 3, tagW, tagH, 7);
+    ctx.fillStyle = ink;
+    ctx.fill();
+
+    roundRectPath(ctx, x, y, tagW, tagH, 7);
+    ctx.fillStyle = '#FFC400';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = ink;
+    ctx.stroke();
+
+    ctx.fillStyle = ink;
+    ctx.fillText(label, x + padX, y + tagH / 2 + 1);
+
+    x += tagW + gapX;
+  }
+
+  ctx.restore();
+  return y + tagH + 14;
+}
+
+function measureRichPart(ctx, part, regularFont, boldFont, pillPadX, pillGap) {
+  if (part.isKeyword) {
+    ctx.font = boldFont;
+    return ctx.measureText(part.text).width + pillPadX * 2 + pillGap * 2;
+  }
+  ctx.font = regularFont;
+  return ctx.measureText(part.text).width;
+}
+
+function buildRichLines(ctx, text, maxWidth, regularFont, boldFont, pillPadX, pillGap) {
+  const paragraphs = String(text || '').split(/\r?\n/);
+  const lines = [];
+  ctx.font = regularFont;
+  const spaceW = ctx.measureText(' ').width;
+
+  for (const paragraph of paragraphs) {
+    const tokens = tokenizeKeywordText(paragraph);
+    const clusters = [];
+    let currentCluster = [];
+
+    for (const token of tokens) {
+      if (token.isKeyword) {
+        currentCluster.push({ text: token.text, isKeyword: true });
+      } else {
+        const chunks = token.text.split(/(\s+)/);
+        for (const chunk of chunks) {
+          if (!chunk) continue;
+          if (/^\s+$/.test(chunk)) {
+            if (currentCluster.length > 0) {
+              clusters.push(currentCluster);
+              currentCluster = [];
+            }
+          } else {
+            currentCluster.push({ text: chunk, isKeyword: false });
+          }
+        }
+      }
+    }
+    if (currentCluster.length > 0) {
+      clusters.push(currentCluster);
+    }
+
+    if (clusters.length === 0) {
+      continue;
+    }
+
+    let line = [];
+    let lineW = 0;
+
+    for (const cluster of clusters) {
+      const clusterW = cluster.reduce(
+        (sum, part) => sum + measureRichPart(ctx, part, regularFont, boldFont, pillPadX, pillGap),
+        0
+      );
+      const nextW = line.length > 0 ? lineW + spaceW + clusterW : clusterW;
+      if (line.length > 0 && nextW > maxWidth) {
+        lines.push(line);
+        line = [cluster];
+        lineW = clusterW;
+      } else {
+        line.push(cluster);
+        lineW = nextW;
+      }
+    }
+    if (line.length > 0) {
+      lines.push(line);
+    }
+  }
+
+  return lines;
+}
+
+function drawRichLine(ctx, line, startX, y, regularFont, boldFont, pillPadX, pillGap, pillH, ink) {
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = regularFont;
+  const spaceW = ctx.measureText(' ').width;
+  const centerY = y + pillH / 2 + 0.5;
+  let x = startX;
+
+  line.forEach((cluster, clusterIdx) => {
+    if (clusterIdx > 0) {
+      x += spaceW;
+    }
+    for (const part of cluster) {
+      if (part.isKeyword) {
+        ctx.font = boldFont;
+        const textW = ctx.measureText(part.text).width;
+        const boxX = x + pillGap;
+        const boxW = textW + pillPadX * 2;
+
+        roundRectPath(ctx, boxX, y, boxW, pillH, 6);
+        ctx.fillStyle = '#FFC400';
+        ctx.fill();
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = ink;
+        ctx.stroke();
+
+        ctx.fillStyle = ink;
+        ctx.fillText(part.text, boxX + pillPadX, centerY);
+        x += boxW + pillGap * 2;
+      } else {
+        ctx.font = regularFont;
+        ctx.fillStyle = ink;
+        ctx.fillText(part.text, x, centerY);
+        x += ctx.measureText(part.text).width;
+      }
+    }
+  });
+
+  ctx.restore();
 }
 
 function drawGeometricArt(ctx, category, x, y, w, h) {
@@ -309,10 +467,25 @@ export async function downloadCardPng(card) {
   ctx.fillStyle = '#FFC400';
   ctx.fillText(collText, artX + artW - 16, stripY + 23);
 
-  // Corpo: habilidade + descrição + flavor
-  let cursorY = stripY + 66;
+  // Metadados (Qualidade + Código) — calculamos antes para limitar altura da descrição
+  const metaY = cardY + cardH - 132;
+  let flavorLines = [];
+  let flavorTopY = metaY - 12;
+  if (card.flavorText) {
+    ctx.font = 'italic 500 19px "Space Grotesk", sans-serif';
+    flavorLines = wrapText(ctx, `"${card.flavorText}"`, artW).slice(0, 2);
+    flavorTopY = cardY + cardH - 160 - flavorLines.length * 24;
+  }
+
+  // Corpo: palavras-chave + habilidade + descrição (com palavras-chave destacadas) + flavor
+  let cursorY = stripY + 60;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
+
+  const activeKeywords = normalizeKeywords(card.keywords);
+  if (activeKeywords.length > 0) {
+    cursorY = drawKeywordTags(ctx, activeKeywords, artX, cursorY, artW, ink);
+  }
 
   if (card.abilityName || card.abilityTrigger) {
     const abTitle = [card.abilityTrigger, card.abilityName].filter(Boolean).join(' — ').toUpperCase();
@@ -325,30 +498,48 @@ export async function downloadCardPng(card) {
     cursorY += 50;
   }
 
-  ctx.fillStyle = ink;
-  ctx.font = '600 24px "Space Grotesk", sans-serif';
-  const descLines = wrapText(ctx, card.description || 'Sem descrição adicionada.', artW).slice(0, 5);
-  descLines.forEach((line) => {
-    ctx.fillText(line, artX, cursorY);
-    cursorY += 32;
-  });
+  const descTrimmed = (card.description || '').trim();
+  const descText =
+    descTrimmed ||
+    (card.abilityName || card.abilityTrigger
+      ? 'Descreva o efeito da habilidade.'
+      : activeKeywords.length > 0
+        ? ''
+        : 'Sem descrição adicionada.');
 
-  if (card.flavorText) {
+  if (descText) {
+    const regularFont = '600 23px "Space Grotesk", sans-serif';
+    const boldFont = '700 23px "Space Grotesk", sans-serif';
+    const pillPadX = 8;
+    const pillGap = 2;
+    const pillH = 30;
+    const lineStep = 38;
+    const richLines = buildRichLines(ctx, descText, artW, regularFont, boldFont, pillPadX, pillGap);
+    const maxBottomY = flavorTopY - 10;
+
+    for (const line of richLines) {
+      if (cursorY + pillH > maxBottomY) break;
+      drawRichLine(ctx, line, artX, cursorY, regularFont, boldFont, pillPadX, pillGap, pillH, ink);
+      cursorY += lineStep;
+    }
+  }
+
+  if (flavorLines.length > 0) {
     ctx.fillStyle = '#355075';
     ctx.font = 'italic 500 19px "Space Grotesk", sans-serif';
-    const flavorLines = wrapText(ctx, `"${card.flavorText}"`, artW).slice(0, 2);
-    let flavorY = cardY + cardH - 160 - flavorLines.length * 24;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    let flavorY = flavorTopY;
     flavorLines.forEach((line) => {
       ctx.fillText(line, artX, flavorY);
       flavorY += 24;
     });
   }
 
-  // Metadados (Qualidade + Código)
-  const metaY = cardY + cardH - 132;
   ctx.fillStyle = '#355075';
   ctx.font = '700 17px "Space Grotesk", sans-serif';
   ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
   ctx.fillText(`QUALIDADE: ${(QUALITY_LABELS[card.quality] || card.quality).toUpperCase()}`, artX, metaY);
   ctx.textAlign = 'right';
   ctx.fillText((card.setCode || 'CUSTOM-001').toUpperCase(), artX + artW, metaY);

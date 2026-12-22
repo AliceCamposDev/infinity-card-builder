@@ -31,6 +31,68 @@ export const CATEGORY_LABELS = {
   Comandante: 'Comandante',
 };
 
+export const KEYWORDS = [
+  'Rapidez',
+  'Investida',
+  'Drenar',
+  'Roubar Vida',
+  'Regenerar',
+  'Voar',
+  'Furtivo',
+  'Alcance',
+  'Atirar',
+  'Death Touch',
+];
+
+const KEYWORD_CANONICAL_MAP = new Map(KEYWORDS.map((kw) => [kw.toLowerCase(), kw]));
+
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const KEYWORD_PATTERN = new RegExp(
+  `(?<![\\p{L}\\p{N}_])(${[...KEYWORDS]
+    .sort((a, b) => b.length - a.length)
+    .map((kw) => escapeRegex(kw).replace(/\s+/g, '\\s+'))
+    .join('|')})(?![\\p{L}\\p{N}_])`,
+  'giu'
+);
+
+export function normalizeKeywords(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const result = [];
+  for (const item of list) {
+    const cleaned = String(item || '').trim().replace(/\s+/g, ' ');
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(KEYWORD_CANONICAL_MAP.get(key) || cleaned);
+  }
+  return result;
+}
+
+export function tokenizeKeywordText(text) {
+  const input = String(text || '');
+  if (!input) return [];
+  const tokens = [];
+  let lastIndex = 0;
+  KEYWORD_PATTERN.lastIndex = 0;
+  let match;
+  while ((match = KEYWORD_PATTERN.exec(input)) !== null) {
+    if (match.index > lastIndex) {
+      tokens.push({ text: input.slice(lastIndex, match.index), isKeyword: false });
+    }
+    tokens.push({ text: match[0], isKeyword: true });
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < input.length) {
+    tokens.push({ text: input.slice(lastIndex), isKeyword: false });
+  }
+  return tokens;
+}
+
 export function generateUuid() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
@@ -124,7 +186,7 @@ export function toBackendCard(card) {
     mana_cost: mana,
     rarity: card.rarity || 'Comum',
     quality: card.quality || 'Boa',
-    mutations: Array.isArray(card.mutations) ? card.mutations.filter(Boolean) : [],
+    keywords: normalizeKeywords(card.keywords),
     card_type,
   };
 }
@@ -165,9 +227,9 @@ function escapeRust(str) {
  */
 export function toRustSnippet(card) {
   const b = toBackendCard(card);
-  const mutationsList =
-    b.mutations.length > 0
-      ? `vec![${b.mutations.map((m) => `"${escapeRust(m)}".to_string()`).join(', ')}]`
+  const keywordsList =
+    b.keywords.length > 0
+      ? `vec![${b.keywords.map((k) => `"${escapeRust(k)}".to_string()`).join(', ')}]`
       : 'vec![]';
 
   let cardTypeRust;
@@ -189,9 +251,10 @@ export function toRustSnippet(card) {
   }
 
   const tribesComment = card.tribes?.length ? card.tribes.join(', ') : 'Sem tribo';
+  const keywordsComment = b.keywords.length ? ` | Palavras-chave: ${b.keywords.join(', ')}` : '';
   const descComment = (card.description || '').replace(/\n/g, ' ');
 
-  return `// Coleção: ${card.collection || 'Base Set'} (${card.setCode || 'N/A'}) | Tribos: ${tribesComment}
+  return `// Coleção: ${card.collection || 'Base Set'} (${card.setCode || 'N/A'}) | Tribos: ${tribesComment}${keywordsComment}
 // ${descComment || 'Sem descrição'}
 Card {
     id: Uuid::new_v4(),
@@ -200,7 +263,7 @@ Card {
     mana_cost: ${b.mana_cost},
     rarity: Rarity::${b.rarity},
     quality: Quality::${b.quality},
-    mutations: ${mutationsList},
+    keywords: ${keywordsList},
     card_type: ${cardTypeRust},
 }`;
 }
@@ -244,7 +307,7 @@ export function normalizeImportedCard(raw) {
       manaCost: Number(b.mana_cost ?? 0),
       rarity: b.rarity || 'Comum',
       quality: b.quality || 'Boa',
-      mutations: Array.isArray(b.mutations) ? b.mutations : [],
+      keywords: normalizeKeywords(b.keywords || m.keywords),
       category: parsed.category,
       attack: parsed.attack,
       defense: parsed.defense,
@@ -273,7 +336,7 @@ export function normalizeImportedCard(raw) {
       manaCost: Number(raw.mana_cost ?? 0),
       rarity: raw.rarity || 'Comum',
       quality: raw.quality || 'Boa',
-      mutations: Array.isArray(raw.mutations) ? raw.mutations : [],
+      keywords: normalizeKeywords(raw.keywords),
       category: parsed.category,
       attack: parsed.attack,
       defense: parsed.defense,

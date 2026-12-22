@@ -315,6 +315,20 @@ textarea {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 0.5rem;
+}
+
+.field-label-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.field-hint {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  margin-top: 0.25rem;
 }
 
 .input,
@@ -394,6 +408,32 @@ textarea {
 .rarity-btn.active[data-rarity='Rara'] { background-color: var(--rarity-Rara); }
 .rarity-btn.active[data-rarity='Epica'] { background-color: var(--rarity-Epica); }
 .rarity-btn.active[data-rarity='Lendaria'] { background-color: var(--rarity-Lendaria); color: var(--ink); }
+
+/* Keyword toggle buttons */
+.keyword-btn {
+  padding: 0.4rem 0.72rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  background-color: var(--paper);
+  color: var(--ink);
+  border: var(--border-thin);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.1s ease, transform 0.08s ease, box-shadow 0.08s ease;
+}
+
+.keyword-btn:hover {
+  background-color: var(--surface);
+}
+
+.keyword-btn.active {
+  background-color: var(--gold);
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+  transform: translate(-1px, -1px);
+}
 
 /* Stat Steppers */
 .stat-stepper {
@@ -719,7 +759,40 @@ textarea {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.4rem;
+}
+
+.pc-keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.pc-keyword-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.42rem;
+  background-color: var(--gold);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  box-shadow: 1.5px 1.5px 0 var(--ink);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+}
+
+.pc-kw-highlight {
+  display: inline;
+  padding: 0.02em 0.3em;
+  background-color: var(--gold);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .pc-ability-box {
@@ -727,7 +800,7 @@ textarea {
   background-color: var(--bg);
   border-left: 4px solid var(--blue);
   font-size: 0.76rem;
-  line-height: 1.3;
+  line-height: 1.45;
 }
 
 .pc-ability-head {
@@ -735,13 +808,14 @@ textarea {
   text-transform: uppercase;
   font-size: 0.7rem;
   color: var(--blue);
-  margin-bottom: 0.1rem;
+  margin-bottom: 0.14rem;
 }
 
 .pc-desc {
   font-size: 0.8rem;
-  line-height: 1.38;
+  line-height: 1.54;
   color: var(--ink);
+  white-space: pre-line;
 }
 
 .pc-flavor {
@@ -931,4 +1005,22 @@ textarea {
   padding: 0.45rem 0.75rem;
   border-top: 2px solid var(--ink);
   background-color: var(--surface);
+}
+
+.mini-card-keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.24rem;
+  margin-top: 0.1rem;
+}
+
+.mini-kw-tag {
+  padding: 0.06rem 0.34rem;
+  background-color: var(--gold);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
 }

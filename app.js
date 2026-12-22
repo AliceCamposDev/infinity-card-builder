@@ -4,6 +4,7 @@ import {
   generateUuid,
   getBackendCardTypeVariant,
   normalizeImportedCard,
+  normalizeKeywords,
   QUALITY_LABELS,
   RARITY_COLORS,
   RARITY_LABELS,
@@ -11,6 +12,7 @@ import {
   toBackendCard,
   toBatchRustModule,
   toBuilderExport,
+  tokenizeKeywordText,
   toRustSnippet,
 } from './export.js';
 import { downloadCardPng } from './cardCanvas.js';
@@ -27,14 +29,14 @@ const PRESETS = {
     collection: 'Carros Turbo',
     setCode: 'CAR-001',
     tribes: ['Carros', 'Cibernético'],
-    mutations: ['Turbo V8'],
+    keywords: ['Rapidez'],
     attack: 240,
     defense: 310,
     hasVelocidade: true,
     abilityName: 'Arrancada Relâmpago',
     abilityTrigger: 'Ao Entrar',
     effectId: 'velocidade_entrada',
-    description: 'Ignora enjoo de invocação e pode atacar no mesmo turno em que entra no campo.',
+    description: 'Ignora enjoo de invocação e pode atacar no mesmo turno em que entra no campo. Ao vencer um combate, ativa Investida.',
     flavorText: 'Ninguém na pista noturna ouve o motor antes da linha de chegada.',
     imageData: '',
     imageUrl: '',
@@ -50,14 +52,14 @@ const PRESETS = {
     collection: 'Carros Turbo',
     setCode: 'CAR-014',
     tribes: ['Carros', 'Relíquia'],
-    mutations: [],
+    keywords: ['Investida'],
     attack: 140,
     defense: 60,
     hasVelocidade: false,
     abilityName: 'Sobrecarga de Motor',
     abilityTrigger: 'Passiva',
     effectId: 'equip_nitro',
-    description: 'Equipe em uma criatura sua (máx. 2 armas). Concede +140 ATK e +60 DEF enquanto equipada.',
+    description: 'Equipe em uma criatura sua (máx. 2 armas). Concede +140 ATK, +60 DEF e Investida enquanto equipada.',
     flavorText: 'Um toque no botão vermelho transforma aço em cometa.',
     imageData: '',
     imageUrl: '',
@@ -73,14 +75,14 @@ const PRESETS = {
     collection: 'Base Set',
     setCode: 'BASE-042',
     tribes: ['Magia', 'Elemental'],
-    mutations: [],
+    keywords: [],
     attack: 0,
     defense: 0,
     hasVelocidade: false,
     abilityName: 'Descarga Direta',
     abilityTrigger: 'Instantânea',
     effectId: 'damage_150',
-    description: 'Causa 150 de dano direto ao oponente ativo e vai imediatamente para o cemitério.',
+    description: 'Causa 150 de dano direto ao oponente ativo com Drenar e vai imediatamente para o cemitério.',
     flavorText: 'Energia pura concentrada em um único estalo.',
     imageData: '',
     imageUrl: '',
@@ -96,14 +98,14 @@ const PRESETS = {
     collection: 'Brejo Sombrio',
     setCode: 'SAP-009',
     tribes: ['Sapos', 'Pântano'],
-    mutations: ['Névoa Ácida'],
+    keywords: [],
     attack: 0,
     defense: 0,
     hasVelocidade: false,
     abilityName: 'Domínio do Brejo',
     abilityTrigger: 'Global',
     effectId: 'pantano_toxico',
-    description: 'Sobrescreve qualquer terreno ativo no campo. Criaturas da tribo Sapos recebem vantagem no ambiente.',
+    description: 'Sobrescreve qualquer terreno ativo no campo. Criaturas da tribo Sapos recebem Furtivo e Death Touch no ambiente.',
     flavorText: 'Onde o solo borbulha, os anfíbios reinam.',
     imageData: '',
     imageUrl: '',
@@ -134,7 +136,13 @@ function loadLibrary() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((item) => {
+      if (!item || typeof item !== 'object') return item;
+      const clean = { ...item, keywords: normalizeKeywords(item.keywords) };
+      delete clean.mutations;
+      return clean;
+    });
   } catch {
     return [];
   }
@@ -168,11 +176,14 @@ const el = {
   manaDisplay: document.getElementById('mana-display'),
 
   quality: document.getElementById('input-quality'),
-  mutation: document.getElementById('input-mutation'),
   tribeInput: document.getElementById('input-tribe'),
   btnAddTribe: document.getElementById('btn-add-tribe'),
   tribesChips: document.getElementById('tribes-chips'),
   tribeSuggestions: document.querySelectorAll('#tribe-suggestions .suggest-chip'),
+
+  keywordButtons: document.querySelectorAll('#keyword-buttons .keyword-btn'),
+  keywordsCount: document.getElementById('keywords-count'),
+  btnClearKeywords: document.getElementById('btn-clear-keywords'),
 
   statsSection: document.getElementById('stats-section'),
   fieldAttack: document.getElementById('field-attack'),
@@ -212,6 +223,7 @@ const el = {
   pcArt: document.getElementById('pc-art'),
   pcTribes: document.getElementById('pc-tribes'),
   pcCollection: document.getElementById('pc-collection'),
+  pcKeywords: document.getElementById('pc-keywords'),
   pcAbilityBox: document.getElementById('pc-ability-box'),
   pcAbilityHead: document.getElementById('pc-ability-head'),
   pcAbilityDesc: document.getElementById('pc-ability-desc'),
@@ -254,6 +266,30 @@ function escapeHtml(text) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function renderHighlightedTextHtml(text) {
+  return tokenizeKeywordText(text)
+    .map((token) =>
+      token.isKeyword
+        ? `<mark class="pc-kw-highlight">${escapeHtml(token.text)}</mark>`
+        : escapeHtml(token.text)
+    )
+    .join('');
+}
+
+function syncKeywordsUi() {
+  const activeList = normalizeKeywords(currentCard.keywords);
+  currentCard.keywords = activeList;
+  const selected = new Set(activeList.map((k) => k.toLowerCase()));
+  el.keywordButtons.forEach((btn) => {
+    const active = selected.has((btn.dataset.keyword || '').toLowerCase());
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  const count = selected.size;
+  el.keywordsCount.textContent = count === 1 ? '1 selecionada' : `${count} selecionadas`;
+  el.btnClearKeywords.classList.toggle('hidden', count === 0);
 }
 
 function renderArtPlaceholderSvg(category) {
@@ -325,7 +361,7 @@ function syncFormFromState() {
   el.manaDisplay.textContent = String(currentCard.manaCost);
 
   el.quality.value = currentCard.quality;
-  el.mutation.value = (currentCard.mutations || []).join(', ');
+  syncKeywordsUi();
 
   el.attack.value = String(currentCard.attack);
   el.defense.value = String(currentCard.defense);
@@ -447,18 +483,39 @@ function renderPreviewAndExport() {
   el.pcTribes.textContent = currentCard.tribes.length > 0 ? currentCard.tribes.join(' / ') : 'Sem tribo';
   el.pcCollection.textContent = currentCard.collection.trim() || 'Base Set';
 
-  // Habilidade e Descrição
+  // Palavras-chave selecionadas
+  const activeKeywords = normalizeKeywords(currentCard.keywords);
+  if (activeKeywords.length > 0) {
+    el.pcKeywords.innerHTML = activeKeywords
+      .map((kw) => `<span class="pc-keyword-tag">${escapeHtml(kw)}</span>`)
+      .join('');
+    el.pcKeywords.classList.remove('hidden');
+  } else {
+    el.pcKeywords.innerHTML = '';
+    el.pcKeywords.classList.add('hidden');
+  }
+
+  // Habilidade e Descrição (com palavras-chave destacadas no texto)
   const hasAbilityHeader = Boolean(currentCard.abilityName.trim() || currentCard.abilityTrigger);
+  const descTrimmed = currentCard.description.trim();
   if (hasAbilityHeader) {
     const headParts = [currentCard.abilityTrigger, currentCard.abilityName.trim()].filter(Boolean);
     el.pcAbilityHead.textContent = headParts.join(' — ');
-    el.pcAbilityDesc.textContent = currentCard.description.trim() || 'Descreva o efeito da habilidade.';
+    el.pcAbilityDesc.innerHTML = renderHighlightedTextHtml(descTrimmed || 'Descreva o efeito da habilidade.');
     el.pcAbilityBox.classList.remove('hidden');
     el.pcDesc.classList.add('hidden');
   } else {
     el.pcAbilityBox.classList.add('hidden');
-    el.pcDesc.classList.remove('hidden');
-    el.pcDesc.textContent = currentCard.description.trim() || 'Sem descrição adicionada.';
+    if (descTrimmed) {
+      el.pcDesc.innerHTML = renderHighlightedTextHtml(descTrimmed);
+      el.pcDesc.classList.remove('hidden');
+    } else if (activeKeywords.length > 0) {
+      el.pcDesc.innerHTML = '';
+      el.pcDesc.classList.add('hidden');
+    } else {
+      el.pcDesc.textContent = 'Sem descrição adicionada.';
+      el.pcDesc.classList.remove('hidden');
+    }
   }
 
   if (currentCard.flavorText.trim()) {
@@ -513,6 +570,13 @@ function renderLibrary() {
       item.category === 'Criatura' || item.category === 'Arma'
         ? `ATK ${item.attack} / DEF ${item.defense}`
         : CATEGORY_LABELS[item.category] || item.category;
+    const itemKeywords = normalizeKeywords(item.keywords);
+    const keywordsHtml =
+      itemKeywords.length > 0
+        ? `<div class="mini-card-keywords">${itemKeywords
+            .map((kw) => `<span class="mini-kw-tag">${escapeHtml(kw)}</span>`)
+            .join('')}</div>`
+        : '';
 
     div.innerHTML = `
       <div class="mini-card-bar" style="background-color: ${rColor}"></div>
@@ -524,6 +588,7 @@ function renderLibrary() {
         <div style="font-size: 0.72rem; font-weight: 700; color: var(--ink-muted); text-transform: uppercase">
           ${escapeHtml(item.collection || 'Base Set')} / ${escapeHtml(RARITY_LABELS[item.rarity] || item.rarity)}
         </div>
+        ${keywordsHtml}
         <div style="font-size: 0.76rem; font-weight: 700; margin-top: auto">${escapeHtml(statsText)}</div>
       </div>
       <div class="mini-card-actions">
@@ -535,6 +600,8 @@ function renderLibrary() {
 
     div.querySelector('[data-action="edit"]').addEventListener('click', () => {
       currentCard = structuredClone(item);
+      currentCard.keywords = normalizeKeywords(currentCard.keywords);
+      delete currentCard.mutations;
       autoTemplateId = false;
       syncFormFromState();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -670,11 +737,26 @@ el.quality.addEventListener('change', () => {
   renderPreviewAndExport();
 });
 
-el.mutation.addEventListener('input', () => {
-  currentCard.mutations = el.mutation.value
-    .split(',')
-    .map((m) => m.trim())
-    .filter(Boolean);
+el.keywordButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const kw = btn.dataset.keyword;
+    if (!kw) return;
+    const list = normalizeKeywords(currentCard.keywords);
+    const idx = list.findIndex((item) => item.toLowerCase() === kw.toLowerCase());
+    if (idx >= 0) {
+      list.splice(idx, 1);
+    } else {
+      list.push(kw);
+    }
+    currentCard.keywords = list;
+    syncKeywordsUi();
+    renderPreviewAndExport();
+  });
+});
+
+el.btnClearKeywords.addEventListener('click', () => {
+  currentCard.keywords = [];
+  syncKeywordsUi();
   renderPreviewAndExport();
 });
 
@@ -855,7 +937,7 @@ el.btnNewCard.addEventListener('click', () => {
     collection: currentCard.collection || 'Base Set',
     setCode: `SET-${String(library.length + 1).padStart(3, '0')}`,
     tribes: [],
-    mutations: [],
+    keywords: [],
     attack: 150,
     defense: 200,
     hasVelocidade: false,
